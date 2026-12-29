@@ -1,7 +1,12 @@
-const CACHE = 'kebt-v5';
+/* KEBT app service worker.
+   Network-first for the page and the code so every publish lands on its own,
+   cache-first only for images, icons and fonts. */
+const CACHE = 'kebt-20261229-2017';
 const SHELL = [
-  '/', '/index.html', '/manifest.webmanifest',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
   '/kebt-logo.jpg'
 ];
 
@@ -19,33 +24,81 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const isCode = (req) => {
+  if (req.destination === 'script' || req.destination === 'style' || req.destination === 'worker') return true;
+  const url = new URL(req.url);
+  return url.pathname.startsWith('/assets/') || url.pathname.endsWith('.js') || url.pathname.endsWith('.css');
+};
+
+const isStatic = (req) => {
+  if (req.destination === 'image' || req.destination === 'font') return true;
+  return /\.(png|jpg|jpeg|webp|svg|ico|gif|woff2?)$/i.test(new URL(req.url).pathname);
+};
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
 
+  // 1. The page itself: always ask the network, and bust any HTTP or CDN cache
+  //    with a throwaway query string so a publish is never hidden by a cached copy.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch('/index.html?_sw=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put('/index.html', copy));
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('/index.html').then((hit) => hit || caches.match('/')))
     );
     return;
   }
 
+  // 2. Code: network first, cache only as an offline fallback.
+  if (isCode(req)) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // 3. Images, icons and fonts: cache first.
+  if (isStatic(req)) {
+    event.respondWith(
+      caches.match(req).then((hit) => {
+        if (hit) return hit;
+        return fetch(req).then((res) => {
+          if (res && (res.ok || res.type === 'opaque')) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // 4. Anything else: network, then cache.
   event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res.ok || res.type === 'opaque') {
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
         }
         return res;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });
