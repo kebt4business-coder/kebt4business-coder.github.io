@@ -1,7 +1,7 @@
 /* KEBT app service worker.
    Network-first for the page and the code so every publish lands on its own,
    cache-first only for images, icons and fonts. */
-const CACHE = 'kebt-20261230-0017';
+const CACHE = 'kebt-20261230-0029';
 const SHELL = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
