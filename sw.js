@@ -1,7 +1,7 @@
 /* KEBT app service worker.
    Network-first for the page and the code so every publish lands on its own,
    cache-first only for images, icons and fonts. */
-const CACHE = 'kebt-20261230-1655';
+const CACHE = 'kebt-20261230-0712';
 const SHELL = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
@@ -44,11 +44,6 @@ self.addEventListener('fetch', (event) => {
   // 1. The page itself: always ask the network, and bust any HTTP or CDN cache
   //    with a throwaway query string so a publish is never hidden by a cached copy.
   if (req.mode === 'navigate') {
-    // Only the site's own page is ours to answer. Every other path on this
-    // origin (for example /kebt-management/) belongs to another app and must
-    // go straight to the network.
-    const path = url.pathname;
-    if (path !== '/' && path !== '/index.html' && path !== '/index.htm') return;
     event.respondWith(
       fetch('/index.html?_sw=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
         .then((res) => {
